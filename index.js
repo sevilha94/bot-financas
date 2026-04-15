@@ -109,9 +109,11 @@ function buscarLancamentos(numero, periodo, categoria, mes, ano) {
 }
 
 // ============================================================
-//  IA — ANTHROPIC
+//  IA — ANTHROPIC + TWILIO
 // ============================================================
-const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+const anthropic     = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+const twilioClient  = twilio(process.env.TWILIO_ACCOUNT_SID, process.env.TWILIO_AUTH_TOKEN);
+const TWILIO_NUMBER = process.env.TWILIO_WHATSAPP_NUMBER;
 
 async function interpretarMensagem(mensagem) {
   const hoje = new Date().toISOString().split('T')[0];
