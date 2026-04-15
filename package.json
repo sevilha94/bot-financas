@@ -1,0 +1,19 @@
+{
+  "name": "bot-financas-whatsapp",
+  "version": "1.0.0",
+  "description": "Bot de controle financeiro via WhatsApp com IA",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.20.0",
+    "express": "^4.18.2",
+    "dotenv": "^16.3.1",
+    "twilio": "^4.19.0",
+    "body-parser": "^1.20.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
