@@ -42,7 +42,7 @@ function registrarLancamento(numero, tipo, valor, categoria, descricao, data) {
   salvarDados(dados);
 }
 
-function buscarLancamentos(numero, periodo, categoria) {
+function buscarLancamentos(numero, periodo, categoria, mes, ano) {
   const dados = carregarDados();
   const hoje  = new Date();
 
@@ -57,9 +57,14 @@ function buscarLancamentos(numero, periodo, categoria) {
       inicioSemana.setDate(hoje.getDate() - 7);
       return l.data >= inicioSemana.toISOString().split('T')[0];
     } else if (periodo === 'MES_ATUAL') {
-      const ano = hoje.getFullYear();
-      const mes = String(hoje.getMonth() + 1).padStart(2, '0');
-      return l.data.startsWith(`${ano}-${mes}`);
+      const anoAtual = hoje.getFullYear();
+      const mesAtual = String(hoje.getMonth() + 1).padStart(2, '0');
+      return l.data.startsWith(`${anoAtual}-${mesAtual}`);
+    } else if (periodo === 'MES_ESPECIFICO' && mes) {
+      // Consulta de mês específico, ex: "resumo de abril"
+      const anoConsulta = ano || hoje.getFullYear();
+      const mesFormatado = String(mes).padStart(2, '0');
+      return l.data.startsWith(`${anoConsulta}-${mesFormatado}`);
     }
     return true; // TUDO
   }).filter(l => {
@@ -96,10 +101,14 @@ async function interpretarMensagem(mensagem) {
       2. Se for um registro de RECEITA (salário, freelance, etc.):
       {"acao":"registrar","tipo":"receita","valor":NUMBER,"categoria":"CATEGORIA","descricao":"DESCRICAO","data":"${hoje}"}
 
-      3. Se for uma CONSULTA (quanto gastei, resumo, saldo, etc.):
+      3. Se for uma CONSULTA geral (quanto gastei, resumo, saldo, etc.):
       {"acao":"consultar","periodo":"MES_ATUAL|SEMANA|DIA|TUDO","categoria":"CATEGORIA_OU_NULL"}
 
-      4. Se não entender:
+      4. Se for uma CONSULTA de mês específico (ex: "resumo de abril", "quanto gastei em janeiro", "relatório de março", "gastos de julho"):
+      {"acao":"consultar","periodo":"MES_ESPECIFICO","mes":NUMERO_DO_MES,"ano":ANO_OU_ANO_ATUAL,"categoria":"CATEGORIA_OU_NULL"}
+      Exemplos: janeiro=1, fevereiro=2, março=3, abril=4, maio=5, junho=6, julho=7, agosto=8, setembro=9, outubro=10, novembro=11, dezembro=12
+
+      5. Se não entender:
       {"acao":"ajuda"}
 
       Categorias sugeridas: alimentação, transporte, saúde, lazer, moradia, educação, roupas, salário, freelance, outros.
@@ -123,11 +132,14 @@ async function interpretarMensagem(mensagem) {
 // ============================================================
 //  FUNÇÃO: Monta o texto de resumo financeiro
 // ============================================================
-function gerarResumo(numero, periodo, categoria) {
-  const lancamentos = buscarLancamentos(numero, periodo, categoria);
+const NOMES_MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+
+function gerarResumo(numero, periodo, categoria, mes, ano) {
+  const lancamentos = buscarLancamentos(numero, periodo, categoria, mes, ano);
 
   if (lancamentos.length === 0) {
-    return '📭 Nenhum lançamento encontrado para esse período.';
+    const nomeMes = periodo === 'MES_ESPECIFICO' && mes ? ` de ${NOMES_MESES[mes - 1]}` : '';
+    return `📭 Nenhum lançamento encontrado${nomeMes}.`;
   }
 
   const totalGastos  = lancamentos.filter(l => l.tipo === 'gasto').reduce((s, l) => s + l.valor, 0);
@@ -140,7 +152,17 @@ function gerarResumo(numero, periodo, categoria) {
     porCategoria[cat] = (porCategoria[cat] || 0) + l.valor;
   });
 
-  let texto = `📊 *Resumo Financeiro*\n\n`;
+  // Título com o período correto
+  let tituloPeriodo = '';
+  if (periodo === 'MES_ESPECIFICO' && mes) {
+    tituloPeriodo = ` — ${NOMES_MESES[mes - 1]}${ano ? '/' + ano : ''}`;
+  } else if (periodo === 'SEMANA') {
+    tituloPeriodo = ' — Últimos 7 dias';
+  } else if (periodo === 'DIA') {
+    tituloPeriodo = ' — Hoje';
+  }
+
+  let texto = `📊 *Resumo Financeiro${tituloPeriodo}*\n\n`;
   texto += `💚 Receitas: R$ ${totalReceita.toFixed(2)}\n`;
   texto += `❤️ Gastos:   R$ ${totalGastos.toFixed(2)}\n`;
   texto += `${saldo >= 0 ? '😊' : '😟'} Saldo:    R$ ${saldo.toFixed(2)}\n\n`;
@@ -205,7 +227,9 @@ app.post('/webhook', async (req, res) => {
       respostaTexto = gerarResumo(
         numero,
         interpretacao.periodo || 'MES_ATUAL',
-        interpretacao.categoria || null
+        interpretacao.categoria || null,
+        interpretacao.mes || null,
+        interpretacao.ano || null
       );
 
     } else {
